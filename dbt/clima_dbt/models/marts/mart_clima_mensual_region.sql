@@ -3,6 +3,7 @@
 WITH mediciones AS (
 
     SELECT
+        f.id_ciudad,
         c.region,
         d.anio,
         d.mes,
@@ -21,7 +22,36 @@ WITH mediciones AS (
 
 ),
 
-resumen AS (
+-- Primero calculamos la precipitacion diaria por ciudad.
+resumen_ciudad_dia AS (
+
+    SELECT
+        id_ciudad,
+        region,
+        anio,
+        mes,
+        estacion,
+        fecha,
+
+        SUM(temperatura_c) AS suma_temperatura,
+        COUNT(*) AS cantidad_mediciones,
+
+        SUM(precipitacion_mm) AS precipitacion_diaria
+
+    FROM mediciones
+
+    GROUP BY
+        id_ciudad,
+        region,
+        anio,
+        mes,
+        estacion,
+        fecha
+
+),
+
+-- Despues agregamos los resultados por region y mes.
+resumen_mensual AS (
 
     SELECT
         region,
@@ -29,23 +59,28 @@ resumen AS (
         mes,
         estacion,
 
-        ROUND(AVG(temperatura_c)::NUMERIC, 2)
-            AS temperatura_promedio,
+        ROUND(
+            (
+                SUM(suma_temperatura)
+                / NULLIF(SUM(cantidad_mediciones), 0)
+            )::NUMERIC,
+            2
+        ) AS temperatura_promedio,
 
-        SUM(precipitacion_mm)
+        SUM(precipitacion_diaria)
             AS precipitacion_total,
 
         COUNT(DISTINCT CASE
-            WHEN precipitacion_mm > 0 THEN fecha
+            WHEN precipitacion_diaria >= 1 THEN fecha
         END) AS dias_con_lluvia,
 
         COUNT(DISTINCT fecha)
             AS dias_con_datos,
 
-        COUNT(*)
+        SUM(cantidad_mediciones)
             AS cantidad_mediciones
 
-    FROM mediciones
+    FROM resumen_ciudad_dia
 
     GROUP BY
         region,
@@ -56,4 +91,4 @@ resumen AS (
 )
 
 SELECT *
-FROM resumen
+FROM resumen_mensual
