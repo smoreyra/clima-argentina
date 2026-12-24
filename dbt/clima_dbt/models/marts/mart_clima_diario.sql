@@ -3,6 +3,9 @@
 SELECT
     c.ciudad,
     d.fecha,
+    c.provincia,
+    c.region,
+    d.estacion,
 
     ROUND(AVG(f.temperatura_c)::NUMERIC, 2)
         AS temperatura_promedio,
@@ -35,4 +38,7 @@ INNER JOIN {{ ref('dim_fecha') }} AS d
 
 GROUP BY
     c.ciudad,
-    d.fecha
+    d.fecha,
+    c.provincia,
+    c.region,
+    d.estacion

@@ -1,462 +1,134 @@
 # Solución de problemas - Clima Argentina
 
-Esta guía reúne los errores más frecuentes del pipeline y cómo resolverlos.
+Errores frecuentes y comprobaciones seguras para el pipeline de Airflow 3.1, Redshift y dbt.
 
-## 1. Docker Compose no inicia
+## 1. Docker Desktop no responde o Compose falla
 
-Validar la configuración:
-
-```bash
+```powershell
+docker info
 docker compose config --quiet
-```
-
-Consultar los servicios:
-
-```bash
-docker compose ps
-```
-
-Revisar los logs:
-
-```bash
+docker compose ps -a
 docker compose logs --tail=100
 ```
 
-Comprobar que Docker Desktop esté funcionando y que las variables de entorno estén configuradas.
+Verificar Docker Engine, puerto 8080 y variables requeridas. `airflow-init` y `redshift-init` deben finalizar con `Exited (0)`; no deben permanecer `Up`.
 
----
+## 2. `redshift-init`: password authentication failed
 
-## 2. Airflow no responde
+Un error `redshift_connector.error.InterfaceError` con código `28000` puede deberse a variables antiguas de la terminal que prevalecen sobre `.env`.
 
-Comprobar los contenedores:
-
-```bash
-docker compose ps
-```
-
-Revisar los logs:
-
-```bash
-docker compose logs --tail=100 airflow-api-server
-```
-
-Verificar que el puerto 8080 esté disponible.
-
----
-
-## 3. Airflow no reconoce el DAG
-
-Ejecutar:
-
-```bash
-docker compose exec airflow-dag-processor airflow dags list-import-errors
-```
-
-Resultado esperado:
-
-```text
-No data found
-```
-
-Verificar:
-
-- Que `PYTHONPATH` esté configurado.
-- Que los módulos de `src/` sean accesibles.
-- Que no existan errores de sintaxis.
-
----
-
-## 4. Error en la fecha de procesamiento
-
-El DAG permite indicar una fecha manual mediante el parámetro `fecha`.
-
-Formato válido:
-
-```text
-2026-12-12
-```
-
-Formato inválido:
-
-```text
-12/12/2026
-```
-
-La lógica de fechas está centralizada en:
-
-`src/fechas.py`
-
-Para ejecutar sus tests:
-
-```bash
-python -m pytest tests/test_fechas.py -v
-```
-
----
-
-## 5. Open-Meteo devuelve datos incompletos
-
-El pipeline exige:
-
-- 24 mediciones por ciudad y día.
-- Horas exactas de 00:00 a 23:00.
-- Ausencia de valores meteorológicos nulos.
-- Rangos meteorológicos válidos.
-
-Si faltan mediciones, el pipeline genera un error.
-
-Esto puede ocurrir cuando Open-Meteo todavía no publicó completamente los datos históricos.
-
-### Solución
-
-1. Verificar la fecha solicitada.
-2. Comprobar la respuesta de Open-Meteo.
-3. Esperar a que los datos estén disponibles.
-4. Reprocesar la fecha manualmente desde Airflow.
-
-No completar artificialmente los datos faltantes.
-
----
-
-## 6. Error de conexión a Redshift
-
-Verificar:
-
-- `REDSHIFT_HOST`
-- `REDSHIFT_PORT`
-- `REDSHIFT_DATABASE`
-- `REDSHIFT_USER`
-- `REDSHIFT_PASSWORD`
-- `REDSHIFT_SCHEMA`
-
-Comprobar también:
-
-- Conectividad de red.
-- VPN, si corresponde.
-- Permisos del usuario.
-- Existencia del schema.
-
-Para probar la conexión:
-
-```bash
-python -m src.redshift_utils probar-conexion
-```
-
-Este comando consulta Redshift, pero no modifica tablas.
-
----
-
-## 7. Error de importación de Python
-
-Si aparece:
-
-```text
-ModuleNotFoundError
-```
-
-Verificar que los comandos se ejecuten desde la raíz del proyecto.
-
-Ejemplo:
-
-```bash
-python -m src.extract --help
-```
-
-Los contenedores de Airflow utilizan:
-
-```text
-PYTHONPATH=/opt/airflow
-```
-
-Esto permite importar los módulos desde `src`.
-
----
-
-## 8. dbt devuelve HTTP 500
-
-Durante el desarrollo, Airflow recibió:
-
-```text
-HTTPError: 500 Server Error
-```
-
-El error ocurrió al llamar al servicio:
-
-```text
-http://dbt:5000/run
-```
-
-### Diagnóstico
-
-Consultar los logs:
-
-```bash
-docker compose logs --tail=100 dbt
-```
-
-En este proyecto, el problema estuvo relacionado con el parseo parcial de dbt.
-
-Aparecieron errores como:
-
-```text
-KeyError: 'dbt_redshift://macros/relations.sql'
-```
-
-### Solución aplicada
-
-Se incorporó la opción:
-
-```text
---no-partial-parse
-```
-
-Al comando `dbt build` del servicio `dbt_service.py`.
-
-Para validar el proyecto sin ejecutar modelos:
-
-```bash
-docker compose run --rm dbt dbt parse --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
-```
-
-Esta opción evita reutilizar el estado de parseo parcial.
-
-No garantiza resolver otros errores de dbt.
-
----
-
-## 9. dbt devuelve HTTP 401
-
-El servicio rechazó la autenticación.
-
-Verificar que `DBT_SERVICE_TOKEN` esté configurado correctamente en los servicios correspondientes.
-
-No imprimir ni compartir el token.
-
----
-
-## 10. dbt devuelve HTTP 409
-
-El servicio informa que ya existe una ejecución en progreso.
-
-Esperar a que termine antes de iniciar otra.
-
-El servicio utiliza un bloqueo para evitar ejecuciones simultáneas dentro del mismo proceso Flask.
-
----
-
-## 11. dbt devuelve HTTP 504
-
-La ejecución superó el tiempo máximo configurado.
-
-Revisar:
-
-- Conectividad con Redshift.
-- Duración de los modelos.
-- Logs del servicio dbt.
-- Configuración de timeouts.
-
----
-
-## 12. Ruff detecta errores I001
-
-Ejemplo:
-
-```text
-I001 Import block is un-sorted or un-formatted
-```
-
-Significa que los imports no están ordenados correctamente.
-
-Solución:
-
-```bash
-python -m ruff check src tests --fix
-```
-
-Después:
-
-```bash
-python -m ruff check src tests
-```
-
-También puede configurarse la extensión Ruff de VS Code para organizar imports al guardar.
-
----
-
-## 13. pytest intenta leer logs de Airflow
-
-En Windows puede aparecer un error de acceso a:
-
-```text
-airflow/logs/
-```
-
-Esto ocurre cuando pytest intenta recorrer archivos generados por Airflow.
-
-### Solución
-
-Ejecutar únicamente los tests del proyecto:
-
-```bash
-python -m pytest tests/ -v
-```
-
-El proyecto también incluye `pytest.ini` para limitar la búsqueda.
-
----
-
-## 14. GitHub Actions no encuentra pytest
-
-Durante el desarrollo apareció:
-
-```text
-No module named pytest
-```
-
-La causa fue que el workflow instalaba únicamente las dependencias de ejecución.
-
-### Solución aplicada
-
-GitHub Actions ahora utiliza:
-
-```bash
-python -m pip install -r requirements-dev.txt
-```
-
-Este archivo incluye pytest, Ruff, dbt y las dependencias principales.
-
----
-
-## 15. Conflicto de dependencias de Redshift
-
-Durante la configuración apareció:
-
-```text
-ResolutionImpossible
-```
-
-La causa fue una incompatibilidad entre:
-
-```text
-redshift_connector==2.2.0
-```
-
-y:
-
-```text
-dbt-redshift==1.11.2
-```
-
-### Solución aplicada
-
-Se fijó:
-
-```text
-redshift_connector==2.1.8
-```
-
-Esta versión es compatible con el rango requerido por el adaptador dbt-redshift utilizado.
-
----
-
-## 16. Make no está disponible en Windows
-
-Puede aparecer:
-
-```text
-make: command not found
-```
-
-GNU Make no está instalado necesariamente en Windows ni en Git Bash.
-
-El proyecto puede ejecutarse utilizando directamente los comandos de Python y Docker Compose.
-
-También se puede validar `make help` desde un contenedor temporal:
+**PowerShell:**
 
 ```powershell
-docker run --rm -v "${PWD}:/workspace" -w /workspace alpine:3.20 sh -c "apk add --no-cache make && make help"
+Remove-Item Env:REDSHIFT_USER -ErrorAction SilentlyContinue
+Remove-Item Env:REDSHIFT_PASSWORD -ErrorAction SilentlyContinue
+docker compose up -d --force-recreate
+docker compose ps -a
 ```
 
-Este comando valida el Makefile, pero no implica que todos sus comandos estén disponibles dentro del contenedor Alpine.
+**Git Bash:** `unset REDSHIFT_USER REDSHIFT_PASSWORD` y luego `docker compose up -d --force-recreate`. No mostrar valores de contraseña. Si persiste, revisar host, usuario, base, esquema, VPN y permisos con el administrador autorizado.
 
----
+## 3. PostgreSQL rechaza la contraseña
 
-## 17. Verificar los datos cargados
+`POSTGRES_PASSWORD` inicializa una base nueva, pero **no cambia** la contraseña almacenada en un volumen existente. Verificar:
 
-Para consultar los registros de Redshift:
-
-```bash
-python -m src.redshift_utils validar-carga
-```
-
-El comando informa:
-
-- Cantidad total de registros.
-- Registros por ciudad.
-- Duplicados encontrados.
-
-En la prueba integral del 14/12/2026 se verificaron:
-
-```text
-Total de registros: 240
-Registros por ciudad: 48
-Duplicados encontrados: 0
-```
-
-Estos resultados corresponden al entorno de desarrollo y a las fechas cargadas durante la prueba.
-
----
-
-## 18. Recomendaciones generales
-
-Antes de repetir una ejecución:
-
-1. Revisar los logs de la tarea fallida.
-2. Confirmar la fecha de procesamiento.
-3. Comprobar que no haya ejecuciones activas.
-4. Verificar el schema de Redshift.
-5. Reintentar únicamente la tarea fallida cuando corresponda.
-
-No ejecutar cargas concurrentes sobre la misma fecha.
-
-No eliminar volúmenes Docker ni modificar tablas sin verificar el impacto.
-
----
-
-## Error de autenticación con PostgreSQL
-
-Si Airflow deja de conectarse a PostgreSQL después de modificar
-`POSTGRES_PASSWORD`, puede existir una diferencia entre la contraseña
-configurada en `.env` y la almacenada en PostgreSQL.
-
-### ¿Por qué ocurre?
-
-PostgreSQL utiliza `POSTGRES_PASSWORD` al inicializar una base de datos nueva.
-
-Si el volumen `postgres_data` ya existe, modificar `.env` no cambia
-automáticamente la contraseña del usuario.
-
-### Cómo verificarlo
-
-Ejecutar:
-
-```bash
+```powershell
 docker compose exec airflow-scheduler airflow db check
 ```
 
-Resultado esperado:
+Mantener la contraseña anterior o rotarla dentro de PostgreSQL; sincronizar `.env` y recrear servicios cuando corresponda. **No ejecutar `docker compose down -v` para resolver autenticación.**
 
-```text
-Connection successful.
+## 4. Airflow no responde, no encuentra DAG o falla la variable
+
+```powershell
+docker compose logs airflow-api-server --tail=100
+docker compose exec airflow-dag-processor airflow dags list-import-errors
+docker compose exec airflow-scheduler airflow dags list
+docker compose exec airflow-scheduler airflow variables get CLIMA_DIAS_RETRASO
 ```
 
-### Cómo resolverlo
+Si la UI de Variables devuelve HTTP 500 pero CLI lee `CLIMA_DIAS_RETRASO`, revisar logs del API server. En Airflow 3.1 se observó una validación Pydantic de `VariableCollectionResponse` cuando `val=None`; no asumir que la variable desapareció solo por el error de interfaz. Si realmente falta, configurarla en el entorno autorizado:
 
-1. Verificar que PostgreSQL esté activo.
-2. Comprobar que `POSTGRES_PASSWORD` esté configurada en `.env`.
-3. Si el volumen ya existía, utilizar la contraseña anterior o realizar una rotación controlada dentro de PostgreSQL.
-4. Volver a verificar la conexión.
+```powershell
+docker compose exec airflow-scheduler airflow variables set CLIMA_DIAS_RETRASO 1
+```
 
-**Importante:** no ejecutar `docker compose down -v` para solucionar
-un error de autenticación, porque puede eliminar el historial
-y los metadatos de Airflow.
+## 5. Fecha manual inválida o Open-Meteo incompleto
+
+El parámetro `fecha` debe usar `AAAA-MM-DD`, por ejemplo `2026-12-12`, no `12/12/2026`. Los datos deben tener 24 horas por ciudad, sin nulos, duplicados ni rangos inválidos. Si Archive todavía no publicó un día completo, no rellenar artificialmente: esperar, cambiar temporalmente el retraso D-1 a D-2 o reprocesar una fecha histórica. Ejecutar:
+
+```powershell
+python -m pytest tests/test_fechas.py -v
+```
+
+## 6. `ModuleNotFoundError` o imports de Airflow en VS Code
+
+Ejecutar desde la raíz con `python -m ...`. Airflow usa `PYTHONPATH=/opt/airflow` dentro de Docker; Pylance en Windows puede no resolver `airflow.sdk` sin Airflow local. No confundir una advertencia del editor con un fallo del DAG. Para ver import errors reales usar `airflow dags list-import-errors` en el contenedor.
+
+## 7. dbt no encuentra `dbt_utils` o falla al iniciar
+
+El proyecto tiene `packages.yml` y fija `dbt_utils` 1.3.3. El contenedor **debe ejecutar `dbt deps` antes de Flask**; GitHub Actions debe ejecutarlo antes de `dbt parse`.
+
+```powershell
+docker compose logs dbt --tail=100
+docker compose exec dbt dbt deps --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
+docker compose exec dbt dbt parse --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
+```
+
+Si el registro de paquetes no está accesible, revisar conectividad. No asumir que una carpeta `dbt_packages/` conservada por el volumen estará presente en un clon nuevo. La advertencia de versión más reciente no obliga a cambiar la versión fijada.
+
+## 8. dbt HTTP 500, 401, 409 o 504
+
+- **500:** revisar logs de dbt y SQL. Un error histórico de parseo parcial (`KeyError: dbt_redshift://macros/relations.sql`) se mitigó con `--no-partial-parse`.
+- **401:** comprobar que `DBT_SERVICE_TOKEN` coincida en Airflow y dbt, sin imprimirlo.
+- **409:** existe una ejecución dbt en curso; esperar, no disparar otra.
+- **504:** revisar timeouts, conectividad Redshift y duración del build.
+
+```powershell
+docker compose logs dbt --tail=100
+```
+
+El servidor integrado de Flask advierte que es de desarrollo: no es una falla de ejecución, pero no equivale a una configuración productiva.
+
+## 9. Tests de dbt o relaciones fallan
+
+- `stg_clima` obtiene `id_ciudad` mediante LEFT JOIN con el seed `ciudades`; si falta una ciudad, `id_ciudad` queda nulo y debe fallar el test.
+- `fct_clima_horario` no usa INNER JOIN para filtrar registros: `relationships` debe detectar claves ausentes en dimensiones.
+- `dim_fecha` cubre 2026–2027; fechas fuera del rango pueden fallar el test de relación. Ampliar el calendario antes de cargar otros años.
+- La unicidad del hecho se valida con (`id_ciudad`, `fecha_hora`); la del mart mensual con (`region`, `anio`, `mes`).
+- El test mensual comprueba `dias_con_lluvia <= dias_con_datos` y conteos positivos. Días lluviosos significa **≥ 1 mm acumulado por ciudad y día**, no cualquier hora con lluvia.
+
+```powershell
+docker compose exec dbt dbt build --no-partial-parse --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt
+```
+
+`dbt build` modifica modelos en Redshift; ejecutar solo en el esquema autorizado.
+
+## 10. Ruff, mypy, pytest y dependencias
+
+```powershell
+python -m pytest tests/ -v
+python -m ruff check src tests airflow/dags dbt/dbt_service.py
+python -m ruff check src/config.py --select I001 --diff
+python -m mypy src dbt/dbt_service.py airflow/dags/clima_argentina_dag.py tests --config-file mypy.ini
+```
+
+`I001` indica imports sin el orden/formato requerido; `--diff` **no modifica** archivos. En Windows, ejecutar pytest limitado a `tests/` evita recorrer logs de Airflow. Si CI dice `No module named pytest`, instalar `requirements-dev.txt`. Un conflicto histórico de dependencias se resolvió fijando `redshift_connector==2.1.8` en vez de 2.2.0 con dbt-redshift 1.11.2.
+
+## 11. GNU Make en Windows
+
+`make` puede no estar instalado. Usar comandos directos o validar `make help` desde un contenedor temporal; eso no garantiza que todas las tareas del Makefile corran dentro de Alpine.
+
+## 12. Validación de carga e idempotencia
+
+```powershell
+docker compose exec airflow-scheduler python -m src.redshift_utils probar-conexion
+docker compose exec airflow-scheduler python -m src.redshift_utils validar-carga
+docker compose exec airflow-scheduler python -m src.redshift_utils verificar-mart
+```
+
+Los conteos totales cambian a medida que se cargan fechas: no usar `240`, `600` o `960` como valores actuales permanentes. Verificar **por fecha y ciudad**. La prueba de octubre del 01/10 al 07/10/2026 tuvo 120 registros por día, cinco ciudades y cero duplicados. No iniciar cargas concurrentes sobre la misma fecha.
+
+## 13. Recomendaciones generales
+
+Antes de reintentar: leer logs de la tarea fallida, confirmar fecha, verificar servicios y esquema de Redshift, y evitar ejecuciones simultáneas. No publicar `.env`, tokens ni logs sensibles. No eliminar volúmenes ni tablas sin evaluar el impacto.

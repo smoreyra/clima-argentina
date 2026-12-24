@@ -5,10 +5,11 @@ WITH fuente AS (
     SELECT
         TRIM(ciudad) AS ciudad,
         CAST(fecha_hora AS TIMESTAMP) AS fecha_hora,
-        CAST(temperatura AS FLOAT) AS temperatura,
-        CAST(humedad AS FLOAT) AS humedad,
-        CAST(precipitacion AS FLOAT) AS precipitacion,
-        CAST(velocidad_viento AS FLOAT) AS velocidad_viento
+
+        CAST(temperatura AS FLOAT) AS temperatura_c,
+        CAST(humedad AS FLOAT) AS humedad_pct,
+        CAST(precipitacion AS FLOAT) AS precipitacion_mm,
+        CAST(velocidad_viento AS FLOAT) AS viento_kmh
 
     FROM {{ source('raw', 'clima_raw') }}
 
@@ -17,30 +18,22 @@ WITH fuente AS (
 normalizado AS (
 
     SELECT
-        CASE
-            WHEN ciudad = 'Buenos Aires' THEN 'buenos_aires'
-            WHEN ciudad = 'Córdoba' THEN 'cordoba'
-            WHEN ciudad = 'Rosario' THEN 'rosario'
-            WHEN ciudad = 'Mendoza' THEN 'mendoza'
-            WHEN ciudad = 'Bariloche' THEN 'bariloche'
-        END AS id_ciudad,
+        c.id_ciudad,
+        f.ciudad,
+        f.fecha_hora,
 
-        ciudad,
-        fecha_hora,
-        CAST(fecha_hora AS DATE) AS fecha,
-        EXTRACT(HOUR FROM fecha_hora) AS hora,
+        CAST(f.fecha_hora AS DATE) AS fecha,
+        EXTRACT(HOUR FROM f.fecha_hora) AS hora,
 
-        temperatura,
-        humedad,
-        precipitacion,
-        velocidad_viento,
+        f.temperatura_c,
+        f.humedad_pct,
+        f.precipitacion_mm,
+        f.viento_kmh
 
-        temperatura AS temperatura_c,
-        humedad AS humedad_pct,
-        precipitacion AS precipitacion_mm,
-        velocidad_viento AS viento_kmh
+    FROM fuente AS f
 
-    FROM fuente
+    LEFT JOIN {{ ref('ciudades') }} AS c
+        ON f.ciudad = TRIM(c.ciudad)
 
 )
 
