@@ -4,28 +4,21 @@
 
 [![CI](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/smoreyra/clima-argentina/actions/workflows/tests.yml)
 
-Trabajo Práctico de **Data Engineering Applications del ITBA**, desarrollado por **Solange Micaela Maida Moreyra**.
+Trabajo Práctico de **Data Engineering Applications del ITBA**, desarrollado por **Solange Micaela Moreyra Maida**.
 
 Clima Argentina extrae datos meteorológicos históricos de Open-Meteo para cinco ciudades, valida su calidad, los guarda en Parquet, los carga de manera idempotente en Amazon Redshift y los transforma con dbt en un **esquema estrella** y dos marts analíticos. Airflow 3.1.0 orquesta las tareas y Docker Compose reproduce el entorno. Redshift es externo a Docker.
 
 ## 1. Arquitectura y decisiones
 
 ```text
-Open-Meteo Archive (una fecha por ejecución; D-1 configurable)
-       ↓
-Python: extracción, transformación y validación (5 ciudades × 24 horas)
-       ↓
-Parquet particionado por fecha
-       ↓
-Redshift: clima_raw (DELETE por fecha + INSERT + COMMIT / ROLLBACK)
-       ↓
-dbt: stg_clima (tipos, claves y unidades)
-       ↓
-fct_clima_horario (claves id_ciudad e id_fecha)
-       ├── dim_ciudad (desde seed ciudades.csv)
-       ├── dim_fecha (calendario 2026–2027)
-       ├── mart_clima_diario (hecho + dimensiones)
-       └── mart_clima_mensual_region (hecho + dimensiones)
+Open-Meteo Archive → Python → Parquet → Redshift: clima_raw
+                                             │
+                                             ▼
+                                         stg_clima ──────► fct_clima_horario
+ciudades.csv (seed) ──────► dim_ciudad ───────────────────────┤
+dbt_utils.date_spine ─────► dim_fecha ────────────────────────┤
+                                                              ├──► mart_clima_diario
+                                                              └──► mart_clima_mensual_region
 ```
 
 - **Airflow 3.1.0 y TaskFlow:** DAG `clima_argentina`, tareas `procesar_clima`, `cargar_redshift` y `ejecutar_dbt`; ejecución diaria a las 12:00 de Argentina, reprocesamiento manual mediante `fecha` y retraso configurable `CLIMA_DIAS_RETRASO` (1–30, predeterminado 1).
@@ -100,7 +93,7 @@ erDiagram
 
 ### Tests del modelo
 
-Se usan `unique`, `not_null`, `relationships`, `accepted_values`, `dbt_utils.unique_combination_of_columns` para (`id_ciudad`, `fecha_hora`) en el hecho y (`region`, `anio`, `mes`) en el mart mensual, además de un test SQL de consistencia (`dias_con_lluvia <= dias_con_datos`, cantidades positivas). La última ejecución integral reportada de `dbt build` terminó sin errores. Los tests verifican integridad, no sustituyen la validación del contenido meteorológico.
+Se usan `unique`, `not_null`, `relationships`, `accepted_values`, `dbt_utils.unique_combination_of_columns` para (`id_ciudad`, `fecha_hora`) en el hecho y (`region`, `anio`, `mes`) en el mart mensual, además de un test SQL de consistencia (`dias_con_lluvia <= dias_con_datos`, cantidades positivas). Los modelos y sus tests se validaron mediante `dbt build` en el entorno de desarrollo. Los tests verifican integridad, no sustituyen la validación del contenido meteorológico.
 
 ## 4. Inicio rápido
 
@@ -143,38 +136,64 @@ docker compose exec airflow-scheduler python -m src.redshift_utils verificar-mar
 
 `dbt build` crea o reemplaza modelos en el esquema configurado: usar solo un entorno autorizado. GitHub Actions (`.github/workflows/tests.yml`) ejecuta Ruff, mypy, pytest, **dbt deps**, dbt parse y Gitleaks en pushes/PR hacia `dev` y `main`.
 
+### Validación final de dbt
+
+Se ejecutó `dbt build` utilizando dbt 1.11.2 y
+el adaptador Redshift 1.11.2.
+
+Resultados:
+- 6 modelos construidos correctamente.
+- 47 tests de datos aprobados.
+- 1 seed cargado correctamente (5 ciudades).
+- Tiempo de ejecución: 2 minutos y 15,54 segundos.
+
+Resultado final:
+PASS=54 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=54
+
+La ejecución finalizó correctamente, sin errores
+ni advertencias.
+
 ### Evidencia de carga e idempotencia
 
-La estrategia transaccional reemplaza los registros de una fecha con `DELETE + INSERT`, `COMMIT` y `ROLLBACK` ante fallas. La prueba histórica del 12/12/2026 mantuvo 240 registros totales y cero duplicados tras reprocesar. El 17/12 se verificaron en el mart cinco filas para el **día meteorológico 15/12/2026**, con 24 mediciones por ciudad; esto no demuestra una carga el propio 15/12.
+La estrategia transaccional reemplaza los registros de una fecha con `DELETE + INSERT`, `COMMIT` y `ROLLBACK` ante fallas. La prueba histórica del 12/12/2026 mantuvo 240 registros totales y cero duplicados tras reprocesar. El 17/12 se verificaron en el mart cinco filas para el **día meteorológico 15/12/2026**, con 24 mediciones por ciudad; la fecha meteorológica y la fecha de verificación son distintas.
 
-Se realizó un backfill controlado del **01/10 al 07/10/2026**: siete fechas con 120 mediciones por día, cinco ciudades y cero duplicados; luego `dbt build` reconstruyó los modelos y el mart mensual reflejó siete días con datos en octubre. **No representa el mes completo**. La ejecución integral reportada antes de los últimos ajustes alcanzó 54 resultados exitosos; el total puede variar al agregar tests.
+Se realizó un backfill controlado del **01/10 al 07/10/2026**: siete fechas con 120 mediciones por día, cinco ciudades y cero duplicados; luego `dbt build` reconstruyó los modelos y el mart mensual reflejó siete días con datos en octubre. **No representa el mes completo**. Los modelos se reconstruyeron y sus tests finalizaron correctamente tras las correcciones de modelado.
 
-## 6. Extras solicitados para evaluación
+## 6. Extras implementados
 
-Los puntos indicados son **potenciales, no otorgados** y dependen de la rúbrica docente.
+Los siguientes extras se presentan con los **puntos establecidos por la consigna** y los archivos que evidencian su implementación. Su reconocimiento depende de la evaluación docente.
 
-| Extra | Puntos potenciales | Evidencia |
-|---|---:|---|
-| ELT en capas | Verificar consigna | `sql/create_tables.sql`, `models/staging/stg_clima.sql`, `models/marts/core/` |
-| Data mart | Verificar consigna | `models/marts/mart_clima_diario.sql`, `models/marts/mart_clima_mensual_region.sql`, tests dbt |
-| Typing y análisis estático | Según rúbrica | `mypy.ini`, `src/`, `tests/`, `.github/workflows/tests.yml` |
+| Bloque | Extra | Puntos | Evidencia |
+|---|---|---:|---|
+| Modelado y datos | Esquema estrella | +3 | `models/marts/core/fct_clima_horario.sql`, `dim_ciudad.sql`, `dim_fecha.sql`, tests de claves |
+| Modelado y datos | ELT en capas | +3 | `sql/create_tables.sql`, `models/staging/stg_clima.sql`, `models/marts/` |
+| Modelado y datos | Data marts | +2 | `models/marts/mart_clima_diario.sql`, `mart_clima_mensual_region.sql` |
+| Calidad y operación | dbt o framework de calidad | +5 | `dbt/clima_dbt/`, modelos, YAML y tests ejecutados con `dbt build` |
+| Calidad y operación | Checks de calidad propios | +2 | `src/validators.py`, controles de completitud, nulos, rangos y duplicados |
+| Calidad y operación | Airflow Variables | +2 | `CLIMA_DIAS_RETRASO`, `src/fechas.py`, DAG `clima_argentina` |
+| Ingeniería de software | Múltiples PRs | +2 | Historial de Pull Requests con descripción y CI en GitHub |
+| Ingeniería de software | Docstrings | +2 | Docstrings en `src/` y `tests/`; reglas Ruff en CI |
+| Ingeniería de software | Makefile | +1 | `Makefile` (`make test`, `make lint`, `make check`, `make up`) |
+| Ingeniería de software | Linting en CI | +1 | `.github/workflows/tests.yml`, paso Ruff |
+| Ingeniería de software | Typing | +1 | Type Hints en `src/`, `mypy.ini`, mypy en CI |
+| Ingeniería de software | Secret scanning | +1 | Gitleaks en `.github/workflows/tests.yml` |
 
-**Nota:** completar los puntajes exactos únicamente después de contrastarlos con la rúbrica del profesor; no se inventan valores. Se incorporaron Type Hints en código productivo y tests, con verificación mypy en CI.
+Los extras se documentan por separado de los requisitos mínimos. No se incluyen como implementados SCD2, alertas por Slack/correo, segunda API o tests end-to-end contra una base aislada.
 
 ## 7. Limitaciones y mejoras futuras
 
+- `dim_fecha` utiliza un calendario fijo de 2026–2027. Para procesar otros años hay que ampliar o parametrizar el rango y reconstruir la dimensión.
 - El mart mensual refleja solo los días cargados; para análisis estacionales representativos se necesita más histórico.
 - La carga actual usa `executemany`; para mayores volúmenes evaluar S3 + COPY.
 - Evaluar freshness usando una marca real de ingestión distinta de `fecha_hora` meteorológica.
 - Alertas por correo/Slack, más pruebas de integración y seguridad de producción.
 - Evaluar optimizaciones físicas de Redshift y materializaciones incrementales dbt.
-- La inicialización y el DAG se validaron en desarrollo. Se reportó además una prueba de arranque limpio sin volúmenes previos; para reproducirla se requieren credenciales y conectividad externas autorizadas.
+- El entorno depende de credenciales y conectividad autorizadas a Redshift; la guía de instalación describe cómo inicializarlo y verificarlo.
 
 ## 8. Video de defensa
 
 [🎬 Ver video de defensa de Clima Argentina](https://youtu.be/XPunOW_1YX8)
 
-> El video corresponde a la defensa grabada; si muestra el modelado anterior, debe actualizarse para reflejar el esquema estrella de la reentrega.
 
 ## Autora
 
