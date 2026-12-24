@@ -138,8 +138,7 @@ docker compose exec airflow-scheduler python -m src.redshift_utils verificar-mar
 
 ### Validación final de dbt
 
-Se ejecutó `dbt build` utilizando dbt 1.11.2 y
-el adaptador Redshift 1.11.2.
+El 24/12/2026 se ejecutó `dbt build` utilizando dbt 1.11.2 y el adaptador Redshift 1.11.2.
 
 Resultados:
 - 6 modelos construidos correctamente.
@@ -148,10 +147,12 @@ Resultados:
 - Tiempo de ejecución: 2 minutos y 15,54 segundos.
 
 Resultado final:
-PASS=54 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=54
+```text
+18:12:12  Completed successfully
+18:12:12  Done. PASS=54 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=54
+```
 
-La ejecución finalizó correctamente, sin errores
-ni advertencias.
+La ejecución finalizó correctamente, sin errores ni advertencias.
 
 ### Evidencia de carga e idempotencia
 
