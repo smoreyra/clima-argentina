@@ -1,0 +1,35 @@
+version: 2
+
+models:
+  - name: stg_clima
+    description: "Vista de staging con datos meteorológicos normalizados."
+
+    columns:
+      - name: id_ciudad
+        description: "Identificador normalizado de ciudad."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_ciudad')
+                field: id_ciudad
+
+      - name: fecha_hora
+        data_tests:
+          - not_null
+
+      - name: temperatura_c
+        data_tests:
+          - not_null
+
+      - name: humedad_pct
+        data_tests:
+          - not_null
+
+      - name: precipitacion_mm
+        data_tests:
+          - not_null
+
+      - name: viento_kmh
+        data_tests:
+          - not_null
