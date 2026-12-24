@@ -22,7 +22,7 @@ dbt_utils.date_spine ─────► dim_fecha ──────────
 ```
 
 - **Airflow 3.1.0 y TaskFlow:** DAG `clima_argentina`, tareas `procesar_clima`, `cargar_redshift` y `ejecutar_dbt`; ejecución diaria a las 12:00 de Argentina, reprocesamiento manual mediante `fecha` y retraso configurable `CLIMA_DIAS_RETRASO` (1–30, predeterminado 1).
-- **dbt como servicio independiente:** Airflow invoca por HTTP al servicio Flask en Docker; `dbt deps` se ejecuta al iniciar el servicio, antes de Flask, para instalar `dbt_utils` incluso en un clon nuevo. Esta separación evita mezclar dependencias de Airflow y dbt.
+- **dbt como servicio independiente:** Airflow invoca por HTTP al servicio Flask en Docker; `dbt deps` se ejecuta al iniciar el servicio, antes de Flask, para instalar `dbt_utils` incluso en un clon nuevo. Se mantuvo esta arquitectura por estar implementada y validada. Como alternativa más simple, dbt podría ejecutarse directamente desde Airflow mediante `BashOperator` con un entorno virtual dedicado, o utilizando Cosmos (`DbtTaskGroup`), lo que permitiría integrar la ejecución de los modelos en la interfaz de Airflow y eliminar el servicio Flask.
 - **INSERT en vez de COPY:** suficiente para unas 120 filas por día. S3 + `COPY ... FORMAT AS PARQUET` es una mejora futura para mayor volumen.
 - **Sin Spark:** pandas y SQL son adecuados al volumen actual; Spark agregaría complejidad operativa.
 - **Seguridad:** `.env` excluido de Git; `.env.example` como plantilla; `profiles.yml` usa `env_var()`; CI ejecuta Gitleaks.
@@ -188,8 +188,10 @@ Los extras se documentan por separado de los requisitos mínimos. No se incluyen
 - La carga actual usa `executemany`; para mayores volúmenes evaluar S3 + COPY.
 - Evaluar freshness usando una marca real de ingestión distinta de `fecha_hora` meteorológica.
 - Alertas por correo/Slack, más pruebas de integración y seguridad de producción.
-- Evaluar optimizaciones físicas de Redshift y materializaciones incrementales dbt.
+- **Optimización de Redshift:** evaluar `SORTKEY(fecha_hora)` para mejorar las consultas por rangos de fechas y las operaciones de carga, junto con `DISTSTYLE AUTO` para permitir que Redshift administre automáticamente la distribución de datos. También se propone evaluar materializaciones incrementales en dbt para evitar reconstruir todos los modelos en cada ejecución.
 - El entorno depende de credenciales y conectividad autorizadas a Redshift; la guía de instalación describe cómo inicializarlo y verificarlo.
+- El catálogo `ciudades.csv` incluye provincia, región y coordenadas geográficas, pero no altitud. Como mejora futura, se propone incorporar `altitud_m` utilizando el campo `elevation` de Open-Meteo, validando los valores para cada ciudad antes de actualizar el seed y la dimensión `dim_ciudad`.
+- Actualmente, el renombrado de columnas meteorológicas al español se realiza durante la carga a Redshift. Como mejora futura, se propone trasladar esta transformación a `transformar_clima` en `src/extract.py`, para unificar el esquema de los archivos Parquet y la tabla de destino, y facilitar las pruebas de transformación.
 
 ## 8. Video de defensa
 
