@@ -69,7 +69,14 @@ jobs:
           python -m pytest tests/ -v
 
       # ==========================================
-      # 7. VALIDAR PROYECTO DBT
+      # 7. INSTALAR PAQUETES DE DBT
+      # ==========================================
+      - name: Instalar paquetes de dbt
+        run: |
+          dbt deps --project-dir dbt/clima_dbt --profiles-dir dbt/clima_dbt
+
+      # ==========================================
+      # 8. VALIDAR PROYECTO DBT
       # ==========================================
       - name: Ejecutar dbt parse
         env:
@@ -83,7 +90,7 @@ jobs:
           dbt parse --no-partial-parse --project-dir dbt/clima_dbt --profiles-dir dbt/clima_dbt
 
       # ==========================================
-      # 8. DETECTAR SECRETOS
+      # 9. DETECTAR SECRETOS
       # ==========================================
       - name: Verificar secretos con Gitleaks
         run: |
