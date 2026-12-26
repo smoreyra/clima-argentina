@@ -171,8 +171,11 @@ services:
       DBT_SERVICE_TOKEN: ${DBT_SERVICE_TOKEN:?Token requerido}
 
     command:
-      - python
-      - /app/dbt_service.py
+      - sh
+      - -c
+      - |
+        dbt deps --project-dir /app/clima_dbt --profiles-dir /app/clima_dbt &&
+        python /app/dbt_service.py
 
     expose:
       - "5000"

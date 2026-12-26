@@ -1,0 +1,117 @@
+version: 2
+
+models:
+  # ==========================================
+  # DIMENSIÓN CIUDAD
+  # ==========================================
+  - name: dim_ciudad
+    description: "Dimensión de ciudades del esquema estrella."
+
+    columns:
+      - name: id_ciudad
+        description: "Identificador único de la ciudad."
+        data_tests:
+          - unique
+          - not_null
+
+      - name: ciudad
+        data_tests:
+          - not_null
+
+      - name: provincia
+        data_tests:
+          - not_null
+
+      - name: region
+        data_tests:
+          - not_null
+
+  # ==========================================
+  # DIMENSIÓN FECHA
+  # ==========================================
+  - name: dim_fecha
+    description: "Dimensión de fechas del esquema estrella."
+
+    columns:
+      - name: id_fecha
+        description: "Identificador de fecha en formato AAAAMMDD."
+        data_tests:
+          - unique
+          - not_null
+
+      - name: fecha
+        description: "Fecha calendario."
+        data_tests:
+          - unique
+          - not_null
+
+      - name: estacion
+        description: "Estación del año del hemisferio sur."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Verano
+                  - Otoño
+                  - Invierno
+                  - Primavera
+
+  # ==========================================
+  # TABLA DE HECHOS HORARIA
+  # ==========================================
+  - name: fct_clima_horario
+    description: >
+      Tabla de hechos del esquema estrella.
+      Contiene una medición meteorológica por ciudad y fecha/hora.
+
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - id_ciudad
+              - fecha_hora
+
+    columns:
+      - name: id_ciudad
+        description: "Clave de la dimensión ciudad."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_ciudad')
+                field: id_ciudad
+
+      - name: id_fecha
+        description: "Clave de la dimensión fecha."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_fecha')
+                field: id_fecha
+
+      - name: fecha_hora
+        description: "Fecha y hora de la medición."
+        data_tests:
+          - not_null
+
+      - name: temperatura_c
+        description: "Temperatura en grados Celsius."
+        data_tests:
+          - not_null
+
+      - name: humedad_pct
+        description: "Humedad relativa en porcentaje."
+        data_tests:
+          - not_null
+
+      - name: precipitacion_mm
+        description: "Precipitación en milímetros."
+        data_tests:
+          - not_null
+
+      - name: viento_kmh
+        description: "Velocidad del viento en kilómetros por hora."
+        data_tests:
+          - not_null

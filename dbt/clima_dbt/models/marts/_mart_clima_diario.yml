@@ -4,6 +4,13 @@ models:
   - name: mart_clima_diario
     description: "Indicadores meteorológicos diarios por ciudad"
 
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - ciudad
+              - fecha
+
     columns:
       - name: ciudad
         description: "Ciudad argentina"
@@ -19,3 +26,12 @@ models:
         description: "Cantidad de mediciones horarias"
         data_tests:
           - not_null
+
+      - name: provincia
+        description: "Provincia a la que pertenece la ciudad"
+
+      - name: region
+        description: "Región geográfica a la que pertenece la ciudad"
+
+      - name: estacion
+        description: "Estación del año correspondiente a la fecha, según el hemisferio sur"

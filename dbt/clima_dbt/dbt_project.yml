@@ -35,3 +35,15 @@ models:
       +materialized: view
     marts:
       +materialized: table
+
+
+seeds:
+  clima_dbt:
+    ciudades:
+      +column_types:
+        id_ciudad: varchar(50)
+        ciudad: varchar(100)
+        provincia: varchar(100)
+        region: varchar(50)
+        latitud: decimal(8,4)
+        longitud: decimal(8,4)

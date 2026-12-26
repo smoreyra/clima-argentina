@@ -1,0 +1,39 @@
+version: 2
+
+models:
+  - name: stg_clima
+    description: >
+      Vista de staging con datos meteorológicos normalizados.
+      Estandariza los tipos, identifica las ciudades mediante
+      el catálogo compartido y conserva las unidades de medida.
+
+    columns:
+      - name: id_ciudad
+        description: "Identificador obtenido del seed de ciudades."
+        data_tests:
+          - not_null
+
+      - name: fecha_hora
+        description: "Fecha y hora de la medición."
+        data_tests:
+          - not_null
+
+      - name: temperatura_c
+        description: "Temperatura en grados Celsius."
+        data_tests:
+          - not_null
+
+      - name: humedad_pct
+        description: "Humedad relativa en porcentaje."
+        data_tests:
+          - not_null
+
+      - name: precipitacion_mm
+        description: "Precipitación en milímetros."
+        data_tests:
+          - not_null
+
+      - name: viento_kmh
+        description: "Velocidad del viento en kilómetros por hora."
+        data_tests:
+          - not_null

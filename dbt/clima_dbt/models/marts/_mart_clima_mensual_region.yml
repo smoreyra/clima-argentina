@@ -1,0 +1,58 @@
+version: 2
+
+models:
+  - name: mart_clima_mensual_region
+    description: >
+      Indicadores meteorológicos mensuales por región.
+      Los resultados representan únicamente los días
+      con datos disponibles, no necesariamente meses completos.
+
+    # Verificar una única fila por región, año y mes
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - region
+              - anio
+              - mes
+
+    columns:
+      - name: region
+        description: "Región geográfica."
+        data_tests:
+          - not_null
+
+      - name: anio
+        description: "Año de las mediciones."
+        data_tests:
+          - not_null
+
+      - name: mes
+        description: "Mes de las mediciones."
+        data_tests:
+          - not_null
+
+      - name: estacion
+        description: "Estación del hemisferio sur."
+        data_tests:
+          - not_null
+
+      - name: temperatura_promedio
+        data_tests:
+          - not_null
+
+      - name: precipitacion_total
+        data_tests:
+          - not_null
+
+      - name: dias_con_lluvia
+        data_tests:
+          - not_null
+
+      - name: dias_con_datos
+        data_tests:
+          - not_null
+
+      - name: cantidad_mediciones
+        data_tests:
+          - not_null
