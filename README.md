@@ -142,9 +142,8 @@ El 24/12/2026 se ejecutó `dbt build` utilizando dbt 1.11.2 y el adaptador Redsh
 
 Resultados:
 - 6 modelos construidos correctamente.
-- 47 tests de datos aprobados.
+- 48 tests de datos aprobados.
 - 1 seed cargado correctamente (5 ciudades).
-- Tiempo de ejecución: 2 minutos y 15,54 segundos.
 
 Resultado final:
 ```text
@@ -166,7 +165,7 @@ Los siguientes extras se presentan con los **puntos establecidos por la consigna
 
 | Bloque | Extra | Puntos | Evidencia |
 |---|---|---:|---|
-| Modelado y datos | Esquema estrella | +3 | `models/marts/core/fct_clima_horario.sql`, `dim_ciudad.sql`, `dim_fecha.sql`, tests de claves |
+| Modelado y datos | Esquema estrella | +3 | `models/marts/core/fct_clima_horario.sql`, `dim_ciudad.sql`, `dim_fecha.sql`, tests de claves. Diagrama y granularidad: ver [sección 3](#3-modelado-dimensional-en-dbt) |
 | Modelado y datos | ELT en capas | +3 | `sql/create_tables.sql`, `models/staging/stg_clima.sql`, `models/marts/` |
 | Modelado y datos | Data marts | +2 | `models/marts/mart_clima_diario.sql`, `mart_clima_mensual_region.sql` |
 | Calidad y operación | dbt o framework de calidad | +5 | `dbt/clima_dbt/`, modelos, YAML y tests ejecutados con `dbt build` |
